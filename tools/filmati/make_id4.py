@@ -6,9 +6,11 @@
 Con VOCE_NUOVA.wav scrive anche l'ID1 pronto per "Mix in sound": mono, alla stessa
 frequenza e lunghezza dell'originale (una voce stereo viene mescolata in mono, una
 voce piu' corta viene completata con silenzio; una voce piu' lunga e' un errore).
-Se il risultato supererebbe 0 dBFS viene abbassato quanto basta per non saturare.
+Se il risultato supererebbe 0 dBFS viene abbassato quanto basta per non saturare; con
+--limitatore invece si abbassano solo i picchi (limitatore con anticipo di 5 ms), e il
+resto del mix resta al livello dell'originale.
 
-Uso: python -I make_id4.py CARTELLA_WAV PREFISSO CARTELLA_OUT [VOCE_NUOVA.wav]
+Uso: python -I make_id4.py CARTELLA_WAV PREFISSO CARTELLA_OUT [VOCE_NUOVA.wav] [--limitatore]
 I WAV di origine si chiamano PREFISSO_id0.wav ... PREFISSO_id4.wav.
 """
 import sys
@@ -30,10 +32,30 @@ def load(path):
     return d.reshape(-1, ch).T / 32768.0, rate
 
 
+LIMITATORE = "--limitatore" in sys.argv
+LOOKAHEAD_S = 0.005
+
+
+def limit(channels, rate):
+    """Solo i picchi sotto HEADROOM: guadagno per campione, canali legati, rampa di 5 ms."""
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+    a = np.abs(channels).max(axis=0)
+    need = np.minimum(1.0, HEADROOM / np.maximum(a, 1e-12))
+    L = max(1, int(rate * LOOKAHEAD_S))
+    g = np.minimum(uniform_filter1d(minimum_filter1d(need, 2 * L + 1, mode="nearest"), L,
+                                    mode="nearest"), need)
+    short = int((g < 0.999).sum())
+    print(f"  limitatore: {short} campioni toccati ({short / rate:.2f} s), "
+          f"riduzione massima {-20 * np.log10(g.min()):.2f} dB")
+    return channels * g
+
+
 def save(path, channels, rate):
     channels = np.atleast_2d(channels)
     peak = float(np.max(np.abs(channels)))
-    if np.max(channels) > FULL_SCALE or np.min(channels) < -1.0:
+    if LIMITATORE and peak > HEADROOM:
+        channels = limit(channels, rate)
+    elif np.max(channels) > FULL_SCALE or np.min(channels) < -1.0:
         channels = channels * (HEADROOM / peak)
         print(f"  abbassato di {20 * np.log10(HEADROOM / peak):.2f} dB per evitare la saturazione")
     pcm = np.clip(np.round(channels.T * 32768.0), -32768, 32767).astype("<i2")
@@ -45,6 +67,7 @@ def save(path, channels, rate):
     print(f"scritto {path}")
 
 
+sys.argv = [a for a in sys.argv if a != "--limitatore"]
 src, prefix, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 tr = {}
 for i in range(5):
