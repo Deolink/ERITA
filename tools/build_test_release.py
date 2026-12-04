@@ -22,11 +22,15 @@ e niente cartella movie/ accanto all'installer, che ERITA rifiuta.
 
 Con `--leggimi` mette LEGGIMI_TEST.txt nella cartella del programma. Con `--guida` mette la guida
 in PDF dei tester (doppiaggio/tools/guida_test.py) in cima allo zip, come ISTRUZIONI.pdf accanto
-alla cartella ERITA-TEST-<etichetta>: aperto lo zip si vedono solo quelle due cose, e ai tester
-basta lo zip.
+alla cartella del programma: aperto lo zip si vedono solo quelle due cose, e ai tester basta lo zip.
 
-Scrive in CARTELLA: ERITA-TEST-<etichetta>-Windows.zip, il payload zip usato per i pin,
-e un .json con il manifesto (pin, SHA-256 di ogni file, origine).
+I nomi, se non si dice altro: lo zip ERITA-TEST-<etichetta>-Windows.zip (lo cerca anche
+doppiaggio/tools/post.py per le wheel) e la cartella del programma ERITA-TEST-<etichetta>. Per i
+tester si possono scegliere con `--nome` (lo zip, senza .zip: "Estrai tutto" di Windows crea una
+cartella con lo stesso nome) e `--cartella`, per esempio `--nome ERITA-TEST-5-12-26 --cartella ERITA`.
+
+Scrive in CARTELLA lo zip, il payload zip usato per i pin e un .json con il manifesto (pin,
+SHA-256 di ogni file, origine).
 """
 
 from __future__ import annotations
@@ -50,6 +54,7 @@ sys.path.insert(0, str(ROOT))
 import build_source_release as rel  # noqa: E402
 
 ETICHETTA = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
+NOME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}")
 SELLEN = "553755359"
 
 
@@ -131,15 +136,22 @@ def main(argv=None) -> int:
     ap.add_argument("--filmato", type=Path)
     ap.add_argument("--leggimi", type=Path, help="testo per i tester, messo in cima al pacchetto")
     ap.add_argument("--guida", type=Path, help="la guida PDF dei tester, in cima allo zip come ISTRUZIONI.pdf")
+    ap.add_argument("--nome", help="nome dello zip, senza .zip (di solito ERITA-TEST-<etichetta>-Windows)")
+    ap.add_argument("--cartella", help="la cartella del programma nello zip (di solito ERITA-TEST-<etichetta>)")
     a = ap.parse_args(argv)
     if os.environ.get("ERITA_DEV_UNSAFE_SKIP_PAYLOAD_PIN"):
         raise SystemExit("Togli ERITA_DEV_UNSAFE_SKIP_PAYLOAD_PIN: il pacchetto si convalida senza bypass.")
     if not ETICHETTA.fullmatch(a.etichetta):
         raise SystemExit("Etichetta: minuscole, cifre e trattini (es. test1).")
+    nome_zip = a.nome or f"ERITA-TEST-{a.etichetta}-Windows"
+    radice = a.cartella or f"ERITA-TEST-{a.etichetta}"
+    for n in (nome_zip, radice):
+        if not NOME.fullmatch(n):
+            raise SystemExit(f"Nome non valido: {n!r} (lettere, cifre, trattini, punti).")
     a.output.mkdir(parents=True, exist_ok=True)
     nome_payload = f"patch_data_{a.etichetta}.zip"
     zip_payload = a.output / nome_payload
-    uscita = a.output / f"ERITA-TEST-{a.etichetta}-Windows.zip"
+    uscita = a.output / f"{nome_zip}.zip"
     for p in (zip_payload, uscita):
         if p.exists():
             raise SystemExit(f"{p} esiste gia': scegli un'altra etichetta o spostalo.")
@@ -172,7 +184,6 @@ def main(argv=None) -> int:
     mod.validate_patch_directory(a.patch_data, spec=mod.PRODUCTION_PAYLOAD)
     print("convalida del patcher del pacchetto (senza bypass): zip e albero ok")
 
-    radice = f"ERITA-TEST-{a.etichetta}"
     membri: list[tuple[str, bytes]] = []
     for relativo in rel.SOURCE_FILES:
         sorg = ROOT / relativo
