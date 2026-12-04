@@ -130,7 +130,7 @@ def main(argv=None) -> int:
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--filmato", type=Path)
     ap.add_argument("--leggimi", type=Path, help="testo per i tester, messo in cima al pacchetto")
-    ap.add_argument("--guida", type=Path, help="la guida PDF dei tester, in cima come GUIDA_TEST.pdf")
+    ap.add_argument("--guida", type=Path, help="la guida PDF dei tester, in cima allo zip come ISTRUZIONI.pdf")
     a = ap.parse_args(argv)
     if os.environ.get("ERITA_DEV_UNSAFE_SKIP_PAYLOAD_PIN"):
         raise SystemExit("Togli ERITA_DEV_UNSAFE_SKIP_PAYLOAD_PIN: il pacchetto si convalida senza bypass.")
