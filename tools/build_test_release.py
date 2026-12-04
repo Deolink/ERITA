@@ -20,6 +20,11 @@ Con `--filmato` aggiunge la cartella `filmato/` (patch audio dei filmati Bink fa
 tools/filmati/bk2_patch.py, lo script che le applica e FILMATO.cmd): niente .bk2 nel pacchetto
 e niente cartella movie/ accanto all'installer, che ERITA rifiuta.
 
+Con `--leggimi` mette LEGGIMI_TEST.txt nella cartella del programma. Con `--guida` mette la guida
+in PDF dei tester (doppiaggio/tools/guida_test.py) in cima allo zip, come ISTRUZIONI.pdf accanto
+alla cartella ERITA-TEST-<etichetta>: aperto lo zip si vedono solo quelle due cose, e ai tester
+basta lo zip.
+
 Scrive in CARTELLA: ERITA-TEST-<etichetta>-Windows.zip, il payload zip usato per i pin,
 e un .json con il manifesto (pin, SHA-256 di ogni file, origine).
 """
@@ -125,6 +130,7 @@ def main(argv=None) -> int:
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--filmato", type=Path)
     ap.add_argument("--leggimi", type=Path, help="testo per i tester, messo in cima al pacchetto")
+    ap.add_argument("--guida", type=Path, help="la guida PDF dei tester, in cima come GUIDA_TEST.pdf")
     a = ap.parse_args(argv)
     if os.environ.get("ERITA_DEV_UNSAFE_SKIP_PAYLOAD_PIN"):
         raise SystemExit("Togli ERITA_DEV_UNSAFE_SKIP_PAYLOAD_PIN: il pacchetto si convalida senza bypass.")
@@ -184,6 +190,13 @@ def main(argv=None) -> int:
     if a.leggimi:
         membri.append((f"{radice}/LEGGIMI_TEST.txt",
                        a.leggimi.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")))
+    if a.guida:
+        rel.require_regular_file(a.guida)
+        dati = a.guida.read_bytes()
+        if not dati.startswith(b"%PDF-"):
+            raise SystemExit(f"{a.guida} non e' un PDF.")
+        # fuori dalla cartella del programma: aperto lo zip, e' la prima cosa che si vede
+        membri.append(("ISTRUZIONI.pdf", dati))
     filmati = []
     if a.filmato:
         for f in sorted(a.filmato.iterdir()):
